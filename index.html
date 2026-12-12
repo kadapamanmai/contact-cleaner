@@ -1,0 +1,58 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Contact List Cleaner</title>
+<meta name="claude:search" content="A CSV contact list cleaner. Paste or upload contacts, remove duplicate emails, flag badly formatted emails and copy the cleaned CSV. Simple data cleaning tool.">
+<style>
+:root{color-scheme:light;--bg:#f3f7f6;--card:#fff;--ink:#12302c;--line:#b7cdc8;--go:#0b6e60;--on:#fff;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0f1d1b;--card:#172b28;--ink:#e4f1ee;--line:#3b5a54;--go:#5fd0ba;--on:#07201c}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0f1d1b;--card:#172b28;--ink:#e4f1ee;--line:#3b5a54;--go:#5fd0ba;--on:#07201c}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:40rem;margin:auto;padding:1.25rem}
+textarea{box-sizing:border-box;width:100%;height:11rem;padding:.6rem;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:6px;font:13px monospace}
+button{background:var(--go);color:var(--on);border:0;border-radius:6px;padding:.6rem 1rem;font:inherit;margin:.5rem .5rem .5rem 0}
+input{max-width:100%}
+</style>
+<main>
+<h1>Contact List Cleaner</h1>
+<p>Remove duplicate emails and flag badly formatted ones. Your list stays in your browser. It checks format only, not whether an inbox exists.</p>
+<p><input type="file" id="file" accept=".csv,text/csv" aria-label="Upload a CSV file"></p>
+<textarea id="in" aria-label="Contact list in CSV" placeholder="name,email"></textarea>
+<button id="sample">Load sample</button><button id="run">Clean list</button>
+<p id="msg" role="status"></p>
+<textarea id="out" aria-label="Cleaned CSV" readonly></textarea>
+<button id="copy">Copy cleaned CSV</button>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+function clean(rows,key){
+  const seen=new Set();let dup=0,bad=0;const out=[];
+  for(const r of rows){
+    const row={};for(const k in r)if(k!=="__parsed_extra"){const v=String(r[k]??"").trim();row[k]=/^[=@]/.test(v)?"'"+v:v}
+    const e=(row[key]||"").toLowerCase();row[key]=e;
+    if(e&&seen.has(e)){dup++;continue}
+    seen.add(e);
+    const ok=/^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/.test(e);if(!ok)bad++;
+    row.email_status=ok?"format ok":"check email";out.push(row);
+  }
+  return{out,dup,bad};
+}
+$("run").onclick=()=>{
+  $("out").value="";
+  if(!window.Papa){$("msg").textContent="The CSV reader did not load. Check your connection and reload.";return}
+  const p=Papa.parse($("in").value.trim(),{header:true,skipEmptyLines:"greedy"});
+  const key=(p.meta.fields||[]).find(f=>/e-?mail/i.test(f));
+  if(!key){$("msg").textContent="Add a header row with an “email” column.";return}
+  const r=clean(p.data,key);
+  $("out").value=Papa.unparse(r.out);
+  $("msg").textContent=`${p.data.length} rows in, ${r.out.length} kept, ${r.dup} duplicates removed, ${r.bad} emails to check.`;
+};
+$("sample").onclick=()=>{$("in").value="name,email\nAsha Rao,asha@example.com\nAsha R, ASHA@example.com \nRavi K,ravi@example\nMeena,meena@example.org\nNo Email,"};
+$("file").onchange=async e=>{const f=e.target.files[0];if(f)$("in").value=await f.text()};
+$("copy").onclick=async()=>{
+  if(!$("out").value){$("msg").textContent="Clean a list first.";return}
+  try{await navigator.clipboard.writeText($("out").value);$("msg").textContent="Copied."}
+  catch{$("out").select();$("msg").textContent="Press and hold the selected text to copy it."}
+};
+</script>
